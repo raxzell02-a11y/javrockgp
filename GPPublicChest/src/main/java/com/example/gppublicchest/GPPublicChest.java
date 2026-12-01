@@ -321,3 +321,433 @@ public class GPPublicChest extends JavaPlugin implements Listener, TabCompleter 
                     .replace("%state%", nextState ? "TRUE (Aktif)" : "FALSE (Nonaktif)"));
             openLandSettingsGui(player, claim);
         }
+    }
+
+    @EventHandler
+    public void onGuiClose(InventoryCloseEvent event) {
+        if (event.getView().getTitle().equals(GUI_TITLE)) {
+            openGuiClaimMap.remove(event.getPlayer().getUniqueId());
+        }
+    }
+
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onCreatureSpawn(CreatureSpawnEvent event) {
+        if (!isHostileMob(event.getEntityType(), event.getEntity())) {
+            return;
+        }
+
+        CreatureSpawnEvent.SpawnReason reason = event.getSpawnReason();
+        if (reason == CreatureSpawnEvent.SpawnReason.CUSTOM || reason == CreatureSpawnEvent.SpawnReason.SPAWNER_EGG) {
+            return;
+        }
+
+        Claim claim = GriefPrevention.instance.dataStore.getClaimAt(event.getLocation(), true, null);
+        if (claim == null) {
+            return;
+        }
+
+        if (!isHostileMobAllowed(claim.getID())) {
+            event.setCancelled(true);
+        }
+    }
+
+    private boolean isHostileMob(EntityType type, LivingEntity entity) {
+        if (entity instanceof Monster || entity instanceof Enemy) {
+            return true;
+        }
+        switch (type) {
+            case SLIME:
+            case MAGMA_CUBE:
+            case PHANTOM:
+            case GHAST:
+            case SHULKER:
+            case HOGLIN:
+            case ZOGLIN:
+            case GUARDIAN:
+            case ELDER_GUARDIAN:
+            case ENDERMITE:
+            case SILVERFISH:
+            case RAVAGER:
+            case VEX:
+            case WITCH:
+            case PILLAGER:
+            case VINDICATOR:
+            case EVOKER:
+            case BLAZE:
+            case CREEPER:
+            case SKELETON:
+            case STRAY:
+            case WITHER_SKELETON:
+            case ZOMBIE:
+            case HUSK:
+            case DROWNED:
+            case ZOMBIE_VILLAGER:
+            case SPIDER:
+            case CAVE_SPIDER:
+            case ENDERMAN:
+            case PIGLIN_BRUTE:
+            case WARDEN:
+            case BREEZE:
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onSignChange(SignChangeEvent event) {
+        Player player = event.getPlayer();
+        String publicTag = getConfig().getString("sign-tag", "/public").trim();
+        String privateTag = getConfig().getString("private-sign-tag", "/private").trim();
+
+        boolean isPublicTag = false;
+        boolean isPrivateTag = false;
+        for (String line : event.getLines()) {
+            if (line == null) continue;
+            String trimmed = line.trim();
+            if (!publicTag.isEmpty() && trimmed.equalsIgnoreCase(publicTag)) {
+                isPublicTag = true;
+                break;
+            }
+            if (!privateTag.isEmpty() && trimmed.equalsIgnoreCase(privateTag)) {
+                isPrivateTag = true;
+                break;
+            }
+        }
+
+        if (!isPublicTag && !isPrivateTag) {
+            return;
+        }
+
+        if (!player.hasPermission("gppublicchest.use")) {
+            event.setCancelled(true);
+            player.sendMessage(msg("no-permission"));
+            return;
+        }
+
+        Block signBlock = event.getBlock();
+        Claim claim = GriefPrevention.instance.dataStore.getClaimAt(signBlock.getLocation(), true, null);
+
+        if (claim == null) {
+            event.setCancelled(true);
+            player.sendMessage(msg("not-in-claim"));
+            return;
+        }
+
+        if (!isClaimOwner(claim, player) && !player.hasPermission("gppublicchest.admin")) {
+            event.setCancelled(true);
+            player.sendMessage(msg("not-claim-owner"));
+            return;
+        }
+
+        if (isPublicTag) {
+            int wsRadius = Math.max(1, getConfig().getInt("max-workstation-distance", 4));
+            if (!hasNearbyWorkstation(signBlock.getLocation(), wsRadius)) {
+                event.setCancelled(true);
+                player.sendMessage(msg("no-workstation").replace("%radius%", String.valueOf(wsRadius)));
+                return;
+            }
+        }
+
+        int chestRadius = Math.max(1, getConfig().getInt("max-chest-distance", 3));
+        Block targetChestBlock = findNearbyChest(signBlock, chestRadius);
+        if (targetChestBlock == null) {
+            event.setCancelled(true);
+            player.sendMessage(msg("no-chest").replace("%radius%", String.valueOf(chestRadius)));
+            return;
+        }
+
+        Claim chestClaim = GriefPrevention.instance.dataStore.getClaimAt(targetChestBlock.getLocation(), true, null);
+        if (chestClaim == null || !chestClaim.getID().equals(claim.getID())) {
+            event.setCancelled(true);
+            player.sendMessage(msg("chest-not-in-claim"));
+            return;
+        }
+
+        Chest chestState = (Chest) targetChestBlock.getState();
+        PersistentDataContainer pdc = chestState.getPersistentDataContainer();
+        UUID ownerUuid = claim.ownerID != null ? claim.ownerID : player.getUniqueId();
+
+        if (isPublicTag) {
+            pdc.remove(privateOwnerKey);
+            pdc.remove(privateClaimIdKey);
+            pdc.set(publicOwnerKey, PersistentDataType.STRING, ownerUuid.toString());
+            pdc.set(publicClaimIdKey, PersistentDataType.LONG, claim.getID());
+            chestState.update();
+
+            event.setLine(0, ChatColor.DARK_GREEN + "[PUBLIC]");
+            event.setLine(1, ChatColor.BOLD + "Chest Publik");
+            event.setLine(2, ChatColor.DARK_GRAY + "Claim #" + claim.getID());
+            event.setLine(3, ChatColor.GRAY + player.getName());
+            player.sendMessage(msg("public-created"));
+        } else {
+            pdc.remove(publicOwnerKey);
+            pdc.remove(publicClaimIdKey);
+            pdc.set(privateOwnerKey, PersistentDataType.STRING, ownerUuid.toString());
+            pdc.set(privateClaimIdKey, PersistentDataType.LONG, claim.getID());
+            chestState.update();
+
+            event.setLine(0, ChatColor.DARK_RED + "[PRIVATE]");
+            event.setLine(1, ChatColor.BOLD + "Chest Privat");
+            event.setLine(2, ChatColor.DARK_GRAY + "Claim #" + claim.getID());
+            event.setLine(3, ChatColor.GRAY + player.getName());
+            player.sendMessage(msg("private-created"));
+        }
+    }
+
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    public void onInventoryOpen(InventoryOpenEvent event) {
+        if (!(event.getPlayer() instanceof Player)) {
+            return;
+        }
+        Player player = (Player) event.getPlayer();
+        InventoryHolder holder = event.getInventory().getHolder();
+
+        Chest primaryChest = null;
+        if (holder instanceof Chest) {
+            primaryChest = (Chest) holder;
+        } else if (holder instanceof DoubleChest) {
+            DoubleChest doubleChest = (DoubleChest) holder;
+            if (doubleChest.getLeftSide() instanceof Chest) {
+                primaryChest = (Chest) doubleChest.getLeftSide();
+            } else if (doubleChest.getRightSide() instanceof Chest) {
+                primaryChest = (Chest) doubleChest.getRightSide();
+            }
+        }
+
+        if (primaryChest == null) {
+            return;
+        }
+
+        PersistentDataContainer pdc = primaryChest.getPersistentDataContainer();
+        Claim claim = GriefPrevention.instance.dataStore.getClaimAt(primaryChest.getLocation(), true, null);
+        if (claim == null) {
+            return;
+        }
+
+        String ownerName = resolveOwnerName(pdc.get(privateOwnerKey, PersistentDataType.STRING) != null
+                ? pdc.get(privateOwnerKey, PersistentDataType.STRING)
+                : pdc.get(publicOwnerKey, PersistentDataType.STRING));
+
+        if (pdc.has(privateOwnerKey, PersistentDataType.STRING)) {
+            if (!isClaimOwner(claim, player) && !player.hasPermission("gppublicchest.admin")) {
+                event.setCancelled(true);
+                player.sendMessage(msg("private-blocked").replace("%owner%", ownerName));
+                return;
+            }
+            return;
+        }
+
+        if (pdc.has(publicOwnerKey, PersistentDataType.STRING)) {
+            if (event.isCancelled()) {
+                event.setCancelled(false);
+            }
+            player.sendMessage(msg("public-opened").replace("%owner%", ownerName));
+        }
+    }
+
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    public void onPlayerInteract(PlayerInteractEvent event) {
+        if (event.getAction() != Action.RIGHT_CLICK_BLOCK) {
+            return;
+        }
+        Block clicked = event.getClickedBlock();
+        if (clicked == null || !(clicked.getState() instanceof Chest)) {
+            return;
+        }
+
+        Player player = event.getPlayer();
+        Chest chest = (Chest) clicked.getState();
+        PersistentDataContainer pdc = chest.getPersistentDataContainer();
+        Claim claim = GriefPrevention.instance.dataStore.getClaimAt(clicked.getLocation(), true, null);
+        if (claim == null) {
+            return;
+        }
+
+        if (pdc.has(privateOwnerKey, PersistentDataType.STRING)) {
+            if (!isClaimOwner(claim, player) && !player.hasPermission("gppublicchest.admin")) {
+                event.setCancelled(true);
+                event.setUseInteractedBlock(org.bukkit.event.Event.Result.DENY);
+                String ownerName = resolveOwnerName(pdc.get(privateOwnerKey, PersistentDataType.STRING));
+                player.sendMessage(msg("private-blocked").replace("%owner%", ownerName));
+            }
+            return;
+        }
+
+        if (pdc.has(publicOwnerKey, PersistentDataType.STRING)) {
+            if (event.useInteractedBlock() == org.bukkit.event.Event.Result.DENY) {
+                event.setUseInteractedBlock(org.bukkit.event.Event.Result.ALLOW);
+            }
+        }
+    }
+
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onBlockBreak(BlockBreakEvent event) {
+        Block block = event.getBlock();
+        Player player = event.getPlayer();
+
+        if (block.getState() instanceof Sign) {
+            Sign sign = (Sign) block.getState();
+            String line0 = ChatColor.stripColor(sign.getLine(0));
+            boolean isPublicSign = "[PUBLIC]".equalsIgnoreCase(line0);
+            boolean isPrivateSign = "[PRIVATE]".equalsIgnoreCase(line0);
+
+            if (isPublicSign || isPrivateSign) {
+                Claim claim = GriefPrevention.instance.dataStore.getClaimAt(block.getLocation(), true, null);
+                boolean isOwner = claim != null && isClaimOwner(claim, player);
+                if (!isOwner && !player.hasPermission("gppublicchest.admin")) {
+                    event.setCancelled(true);
+                    player.sendMessage(msg("cannot-break-protected-sign"));
+                    return;
+                }
+
+                int chestRadius = Math.max(1, getConfig().getInt("max-chest-distance", 3));
+                Block nearbyChest = findNearbyChest(block, chestRadius);
+                if (nearbyChest != null && nearbyChest.getState() instanceof Chest) {
+                    Chest chest = (Chest) nearbyChest.getState();
+                    PersistentDataContainer pdc = chest.getPersistentDataContainer();
+                    if (isPublicSign && pdc.has(publicOwnerKey, PersistentDataType.STRING)) {
+                        pdc.remove(publicOwnerKey);
+                        pdc.remove(publicClaimIdKey);
+                        chest.update();
+                        player.sendMessage(msg("public-removed"));
+                    } else if (isPrivateSign && pdc.has(privateOwnerKey, PersistentDataType.STRING)) {
+                        pdc.remove(privateOwnerKey);
+                        pdc.remove(privateClaimIdKey);
+                        chest.update();
+                        player.sendMessage(msg("private-removed"));
+                    }
+                }
+            }
+        } else if (block.getState() instanceof Chest) {
+            Chest chest = (Chest) block.getState();
+            PersistentDataContainer pdc = chest.getPersistentDataContainer();
+            if (pdc.has(publicOwnerKey, PersistentDataType.STRING) || pdc.has(privateOwnerKey, PersistentDataType.STRING)) {
+                Claim claim = GriefPrevention.instance.dataStore.getClaimAt(block.getLocation(), true, null);
+                boolean isOwner = claim == null || isClaimOwner(claim, player);
+                if (!isOwner && !player.hasPermission("gppublicchest.admin")) {
+                    event.setCancelled(true);
+                    player.sendMessage(msg("cannot-break-protected-chest"));
+                }
+            }
+        }
+    }
+
+    private String resolveOwnerName(String ownerStr) {
+        if (ownerStr != null) {
+            try {
+                UUID uuid = UUID.fromString(ownerStr);
+                String fetchedName = Bukkit.getOfflinePlayer(uuid).getName();
+                if (fetchedName != null) {
+                    return fetchedName;
+                }
+            } catch (IllegalArgumentException ignored) {
+            }
+        }
+        return "Pemilik";
+    }
+
+    private boolean isClaimOwner(Claim claim, Player player) {
+        if (claim == null) {
+            return false;
+        }
+        if (claim.ownerID == null) {
+            return player.hasPermission("griefprevention.adminclaims");
+        }
+        return claim.ownerID.equals(player.getUniqueId());
+    }
+
+    private boolean hasNearbyWorkstation(Location center, int radius) {
+        Set<Material> workstations = getWorkstationMaterials();
+        int minX = center.getBlockX() - radius;
+        int maxX = center.getBlockX() + radius;
+        int minY = center.getBlockY() - radius;
+        int maxY = center.getBlockY() + radius;
+        int minZ = center.getBlockZ() - radius;
+        int maxZ = center.getBlockZ() + radius;
+
+        for (int x = minX; x <= maxX; x++) {
+            for (int y = minY; y <= maxY; y++) {
+                for (int z = minZ; z <= maxZ; z++) {
+                    Material type = center.getWorld().getBlockAt(x, y, z).getType();
+                    if (workstations.contains(type)) {
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
+    private Block findNearbyChest(Block signBlock, int radius) {
+        BlockData data = signBlock.getBlockData();
+        if (data instanceof WallSign) {
+            WallSign wallSign = (WallSign) data;
+            Block attached = signBlock.getRelative(wallSign.getFacing().getOppositeFace());
+            if (isChestBlock(attached)) {
+                return attached;
+            }
+        }
+
+        Block below = signBlock.getRelative(0, -1, 0);
+        if (isChestBlock(below)) {
+            return below;
+        }
+
+        Location center = signBlock.getLocation();
+        Block closest = null;
+        double closestDistSq = Double.MAX_VALUE;
+
+        for (int x = -radius; x <= radius; x++) {
+            for (int y = -radius; y <= radius; y++) {
+                for (int z = -radius; z <= radius; z++) {
+                    Block candidate = center.getWorld().getBlockAt(
+                            center.getBlockX() + x,
+                            center.getBlockY() + y,
+                            center.getBlockZ() + z
+                    );
+                    if (isChestBlock(candidate)) {
+                        double distSq = candidate.getLocation().distanceSquared(center);
+                        if (distSq < closestDistSq) {
+                            closestDistSq = distSq;
+                            closest = candidate;
+                        }
+                    }
+                }
+            }
+        }
+        return closest;
+    }
+
+    private boolean isChestBlock(Block block) {
+        if (block == null) {
+            return false;
+        }
+        return block.getType() == Material.CHEST || block.getType() == Material.TRAPPED_CHEST;
+    }
+
+    private Set<Material> getWorkstationMaterials() {
+        Set<Material> set = new HashSet<>();
+        FileConfiguration cfg = getConfig();
+        List<String> list = cfg.getStringList("workstations");
+        for (String name : list) {
+            if (name != null && !name.isBlank()) {
+                Material mat = Material.matchMaterial(name.trim().toUpperCase());
+                if (mat != null) {
+                    set.add(mat);
+                }
+            }
+        }
+        if (set.isEmpty()) {
+            set.add(Material.CRAFTING_TABLE);
+            set.add(Material.STONECUTTER);
+            set.add(Material.SMITHING_TABLE);
+        }
+        return set;
+    }
+
+    private String msg(String path) {
+        String raw = getConfig().getString("messages." + path, "");
+        return ChatColor.translateAlternateColorCodes('&', raw);
+    }
+}
