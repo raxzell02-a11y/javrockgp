@@ -53,19 +53,48 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
-public class GPPublicChest extends JavaPlugin implements Listener, TabCompleter {
-
-    private static final String GUI_TITLE = ChatColor.DARK_AQUA + "Pengaturan Claim Land";
-
-    private NamespacedKey publicOwnerKey;
-    private NamespacedKey publicClaimIdKey;
-    private NamespacedKey privateOwnerKey;
-    private NamespacedKey privateClaimIdKey;
-
-    private File claimDataFile;
-    private FileConfiguration claimDataConfig;
-    private final Map<Long, Boolean> claimMobSpawnMap = new HashMap<>();
-    private final Map<UUID, Long> openGuiClaimMap = new HashMap<>();
+private boolean isHostileMob(EntityType type, org.bukkit.entity.LivingEntity entity) {
+        if (entity instanceof Monster || entity instanceof Enemy) {
+            return true;
+        }
+        switch (type) {
+            case SLIME:
+            case MAGMA_CUBE:
+            case PHANTOM:
+            case GHAST:
+            case SHULKER:
+            case HOGLIN:
+            case ZOGLIN:
+            case GUARDIAN:
+            case ELDER_GUARDIAN:
+            case ENDERMITE:
+            case SILVERFISH:
+            case RAVAGER:
+            case VEX:
+            case WITCH:
+            case PILLAGER:
+            case VINDICATOR:
+            case EVOKER:
+            case BLAZE:
+            case CREEPER:
+            case SKELETON:
+            case STRAY:
+            case WITHER_SKELETON:
+            case ZOMBIE:
+            case HUSK:
+            case DROWNED:
+            case ZOMBIE_VILLAGER:
+            case SPIDER:
+            case CAVE_SPIDER:
+            case ENDERMAN:
+            case PIGLIN_BRUTE:
+            case WARDEN:
+            case BREEZE:
+                return true;
+            default:
+                return false;
+        }
+    }
 
     @Override
     public void onEnable() {
