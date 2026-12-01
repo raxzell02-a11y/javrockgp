@@ -1,0 +1,36 @@
+# Tag pada baris sign (case-insensitive)
+sign-tag: "/public"
+private-sign-tag: "/private"
+
+# Jarak maksimal (dalam blok) dari sign ke workstation block dan ke chest
+max-workstation-distance: 4
+max-chest-distance: 3
+
+# Daftar blok workstation yang wajib berada di dekat sign untuk membuat chest publik
+workstations:
+  - CRAFTING_TABLE
+  - CARTOGRAPHY_TABLE
+  - FLETCHING_TABLE
+  - SMITHING_TABLE
+  - STONECUTTER
+  - LOOM
+  - GRINDSTONE
+
+messages:
+  no-permission: "&cKamu tidak memiliki izin untuk melakukan tindakan ini."
+  not-player: "&cPerintah ini hanya bisa digunakan oleh pemain."
+  not-in-claim: "&cFitur ini hanya bisa digunakan di dalam area claim land!"
+  not-claim-owner: "&cKamu bukan pemilik claim land ini!"
+  no-workstation: "&cSign &e/public &charus dipasang di dekat workstation dalam radius %radius% blok!"
+  no-chest: "&cTidak ada Chest di dekat sign ini (maksimal %radius% blok)!"
+  chest-not-in-claim: "&cChest tersebut tidak berada di dalam claim land ini!"
+  public-created: "&aChest berhasil dijadikan &ePUBLIC&a! Semua pemain dapat membuka chest ini."
+  public-opened: "&7Membuka &aPublic Chest &7milik &f%owner%&7."
+  public-removed: "&eStatus &6PUBLIC &epada chest telah dicabut."
+  private-created: "&aChest berhasil dijadikan &cPRIVATE&a! Hanya pemilik claim yang bisa membukanya."
+  private-blocked: "&cChest ini bersifat &cPRIVATE &chanya untuk pemilik claim (&f%owner%&c)!"
+  private-removed: "&eStatus &6PRIVATE &epada chest telah dicabut."
+  cannot-break-protected-sign: "&cHanya pemilik claim atau admin yang bisa menghancurkan sign ini!"
+  cannot-break-protected-chest: "&cHanya pemilik claim atau admin yang bisa menghancurkan chest ini!"
+  land-usage: "&eGunakan: &f/land mob <true|false> &eatau &f/land setting"
+  mob-spawn-updated: "&aSpawn hostile mob di Claim &f#%claim_id% &adiatur menjadi: &e%state%&a."

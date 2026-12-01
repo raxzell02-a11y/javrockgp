@@ -1,0 +1,18 @@
+name: GPPublicChest
+version: 1.1.0
+main: com.example.gppublicchest.GPPublicChest
+api-version: '1.20'
+depend: [GriefPrevention]
+description: Mengatur chest publik/privat dengan sign, kontrol spawn hostile mob claim, dan GUI /land setting
+commands:
+  land:
+    description: Mengatur pengaturan claim land (/land mob true|false, /land setting)
+    usage: /land <mob|setting>
+    permission: gppublicchest.use
+permissions:
+  gppublicchest.use:
+    description: Mengizinkan penggunaan sign /public, /private, serta perintah /land mob dan /land setting
+    default: true
+  gppublicchest.admin:
+    description: Mengizinkan mengelola sign publik/privat dan pengaturan claim milik pemain lain
+    default: op
